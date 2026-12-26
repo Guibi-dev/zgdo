@@ -14,8 +14,9 @@ use panweave_storage::{
 };
 use static_cell::StaticCell;
 
-pub type ZigbeeStorage = NorFlashStore<SharedNorFlash<'static, MpslRram>>;
-pub type GarageStorage = NorFlashStore<SharedNorFlash<'static, MpslRram>>;
+pub type SharedRram = SharedNorFlash<'static, MpslRram>;
+pub type ZigbeeStorage = NorFlashStore<SharedRram>;
+pub type GarageStorage = NorFlashStore<SharedRram>;
 
 static RRAM: StaticCell<RefCell<MpslRram>> = StaticCell::new();
 
@@ -28,7 +29,14 @@ unsafe extern "C" {
 
 pub fn open(
     flash: Flash<'static>,
-) -> Result<(ZigbeeStorage, Result<GarageStorage, StorageError>), StorageError> {
+) -> Result<
+    (
+        ZigbeeStorage,
+        Result<GarageStorage, StorageError>,
+        SharedRram,
+    ),
+    StorageError,
+> {
     let flash = SharedNorFlash::new(RRAM.init(RefCell::new(MpslRram(flash))));
     let start = (&raw const __zigbee_storage_start) as u32;
     let end = (&raw const __zigbee_storage_end) as u32;
@@ -45,7 +53,7 @@ pub fn open(
     let start = (&raw const __garage_storage_start) as u32;
     let end = (&raw const __garage_storage_end) as u32;
     let garage = NorFlashStore::new(flash, start, end - start);
-    Ok((store, garage))
+    Ok((store, garage, flash))
 }
 
 pub struct MpslRram(Flash<'static>);

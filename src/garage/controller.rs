@@ -23,6 +23,8 @@ static GARAGE_COMMANDS: Channel<CriticalSectionRawMutex, (GarageCommand, Instant
     Channel::new();
 pub static GARAGE_STATUS: Signal<CriticalSectionRawMutex, GarageSnapshot> = Signal::new();
 pub static GARAGE_READY: AtomicBool = AtomicBool::new(false);
+#[cfg(zgdo_ota)]
+static UPDATE_SAFE_UNTIL: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 static BEAM_STATUS: Signal<CriticalSectionRawMutex, Option<bool>> = Signal::new();
 
 const GET_STATUS: u16 = 0x080;
@@ -49,6 +51,15 @@ pub enum GarageCommand {
     Door(DoorRequest),
     SetLight(bool, Option<u32>),
     SetLockout(bool),
+    #[cfg(zgdo_ota)]
+    RefreshStatus,
+}
+
+#[cfg(zgdo_ota)]
+pub fn may_activate_update() -> bool {
+    let until = UPDATE_SAFE_UNTIL.load(Ordering::Acquire);
+    let remaining = until.wrapping_sub(Instant::now().as_millis() as u32);
+    until != 0 && (1..=8_000).contains(&remaining) && GARAGE_COMMANDS.is_empty()
 }
 
 pub fn queue_command(command: GarageCommand) -> bool {
@@ -526,6 +537,12 @@ pub async fn run(mut pwm: SequencePwm<'static>, storage: GarageStorage, entropy:
                 }
             }
             Either5::Fourth((command, queued_at)) => {
+                #[cfg(zgdo_ota)]
+                if matches!(command, GarageCommand::RefreshStatus) {
+                    accessory_poll_until = Some(Instant::now() + MOVING_POLL);
+                    next_query = Instant::now();
+                    continue;
+                }
                 if let GarageCommand::SetLight(on, request) = command {
                     if let Some(previous) = light_confirmation
                         .take()
@@ -867,6 +884,21 @@ pub async fn run(mut pwm: SequencePwm<'static>, storage: GarageStorage, entropy:
         if motion_until.is_some_and(|until| now >= until) {
             motion_until = None;
             snapshot.motion = Some(false);
+        }
+        #[cfg(zgdo_ota)]
+        {
+            let idle = snapshot.door.is_some_and(|door| !door.moving())
+                && pending_door.is_none()
+                && door_answer.is_none()
+                && position_stop.is_none()
+                && rolling.release.is_none()
+                && motor_running_until.is_none_or(|until| until <= now);
+            let safe_until = if idle {
+                last_status.map_or(0, |at| (at + STATUS_TIMEOUT).as_millis() as u32)
+            } else {
+                0
+            };
+            UPDATE_SAFE_UNTIL.store(safe_until, Ordering::Release);
         }
         if published != Some(snapshot) {
             published = Some(snapshot);

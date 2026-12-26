@@ -10,6 +10,8 @@ use nrf_mpsl::{Flash, MultiprotocolServiceLayer, Peripherals as MpslPeripherals,
 use static_cell::StaticCell;
 
 use crate::garage::{bus::rx, controller};
+#[cfg(zgdo_ota)]
+use crate::ota;
 use crate::{storage, zigbee::radio};
 
 pub(crate) mod status_led;
@@ -33,7 +35,14 @@ pub async fn run(spawner: Spawner) {
     let mut config = embassy_nrf::config::Config::default();
     config.clock_speed = embassy_nrf::config::ClockSpeed::CK128;
     let p = embassy_nrf::init(config);
+    // MCUboot disables all NVIC lines and leaves PRIMASK set at handoff.
+    #[cfg(zgdo_ota)]
+    unsafe {
+        cortex_m::interrupt::enable();
+    }
     info!("ZGDO boot");
+    #[cfg(zgdo_ota)]
+    let watchdog = ota::start_watchdog(p.WDT0);
 
     let mpsl_peripherals = MpslPeripherals::new(
         p.GRTC_CH7,
@@ -90,7 +99,7 @@ pub async fn run(spawner: Spawner) {
     let mut cracen = Cracen::new_blocking(p.CRACEN);
     let mut entropy = [0; 4];
     cracen.blocking_fill_bytes(&mut entropy);
-    let (zigbee, garage) = storage::open(Flash::take(mpsl, p.RRAMC)).expect("open RRAM");
+    let (zigbee, garage, _flash) = storage::open(Flash::take(mpsl, p.RRAMC)).expect("open RRAM");
 
     match garage {
         Ok(garage) => {
@@ -117,7 +126,14 @@ pub async fn run(spawner: Spawner) {
         }
     }
 
-    radio::run(radio, cracen, zigbee).await;
+    radio::run(
+        radio,
+        cracen,
+        zigbee,
+        #[cfg(zgdo_ota)]
+        ota::Ota::new(_flash, watchdog),
+    )
+    .await;
 }
 
 #[embassy_executor::task]

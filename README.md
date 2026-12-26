@@ -47,6 +47,8 @@ nix develop
 cargo run --release --locked
 ```
 
+For a build that supports Zigbee firmware updates, follow the [OTA setup guide](ota/README.md).
+
 ## Pairing
 
 A ZGDO without a saved Zigbee network enters pairing mode at startup.

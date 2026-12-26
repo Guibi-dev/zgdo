@@ -41,6 +41,7 @@ pub async fn run(
     mut radio: Radio<'_>,
     cracen: Cracen<'static, Blocking>,
     storage: ZigbeeStorage,
+    #[cfg(zgdo_ota)] mut ota: crate::ota::Ota,
 ) -> ! {
     let mut node = config::build(cracen, storage);
     node.poll(now());
@@ -66,8 +67,14 @@ pub async fn run(
 
     loop {
         node.poll(now());
+        #[cfg(zgdo_ota)]
+        ota.poll(&mut node, now());
         while let Some(event) = node.next_event() {
             match event {
+                #[cfg(zgdo_ota)]
+                Event::Stack(StackEvent::ZclCommand(frame) | StackEvent::ZclResponse(frame)) => {
+                    ota.receive(&mut node, frame, now());
+                }
                 Event::Stack(StackEvent::OnOff {
                     endpoint: LIGHT,
                     on,
@@ -167,7 +174,10 @@ pub async fn run(
         }
 
         let deadline = async {
-            match node.next_deadline() {
+            let at = node.next_deadline();
+            #[cfg(zgdo_ota)]
+            let at = Some(at.map_or(ota.deadline(), |at| at.min(ota.deadline())));
+            match at {
                 Some(at) => Timer::at(Instant::from_millis(at.as_millis())).await,
                 None => pending().await,
             }

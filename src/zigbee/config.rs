@@ -90,6 +90,14 @@ pub fn build(cracen: Cracen<'static, Blocking>, storage: ZigbeeStorage) -> Garag
 
     node.add_endpoint_with(LIGHT, ProfileId::HOME_AUTOMATION, |endpoint| {
         let mut descriptor = endpoints::device_into(endpoint, DeviceId(0x0100), &[], &[], false)?;
+        #[cfg(zgdo_ota)]
+        {
+            use panweave::zcl::clusters::ota;
+            endpoint
+                .add_instance(ota::client(&crate::ota::config(), ExtendedAddress(u64::MAX)).ok()?)
+                .ok()?;
+            descriptor.output_clusters.push(ota::ID).ok()?;
+        }
         let motion = io::Kind::BinaryInput;
         endpoint
             .add_instance(input_sensor(

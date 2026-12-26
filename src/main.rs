@@ -7,6 +7,8 @@ use panic_probe as _;
 
 mod board;
 mod garage;
+#[cfg(zgdo_ota)]
+mod ota;
 mod storage;
 mod zigbee;
 
