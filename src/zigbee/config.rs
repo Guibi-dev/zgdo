@@ -8,7 +8,7 @@ use panweave::security::cipher::SoftwareAes;
 use panweave::types::{CryptoRng, DeviceId, Duration, Endpoint, ExtendedAddress, ProfileId, Rng};
 use panweave::zcl::clusters::{door_lock, io, window_covering};
 use panweave::zcl::{DataType, Role, Value};
-use panweave::{EndDevice, Node, endpoints};
+use panweave::{Node, Router, endpoints};
 
 use crate::storage::ZigbeeStorage;
 
@@ -31,7 +31,7 @@ pub fn build(cracen: Cracen<'static, Blocking>, storage: ZigbeeStorage) -> Garag
     let device_id = u64::from(ficr.deviceid(0).read()) | (u64::from(ficr.deviceid(1).read()) << 32);
     // Derive a stable, locally administered unicast address for the prototype.
     let ieee = ExtendedAddress((device_id & !(3 << 56)) | (2 << 56));
-    let mut node = EndDevice::new(ieee)
+    let mut node = Router::new(ieee)
         .identity(b"Guibi-dev", b"ZGDO")
         .bdb(BdbConfig {
             // Allow time for the coordinator descriptor and the subsequent
@@ -45,6 +45,7 @@ pub fn build(cracen: Cracen<'static, Blocking>, storage: ZigbeeStorage) -> Garag
                 auto_ack: true,
                 ack_wait: true,
                 address_filter: true,
+                pending_bit: true,
                 timestamps: true,
                 promiscuous: true,
                 ..Default::default()

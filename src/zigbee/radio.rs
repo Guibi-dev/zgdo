@@ -46,7 +46,7 @@ pub async fn run(
     let mut node = config::build(cracen, storage);
     node.poll(now());
     match node.initialize().expect("restore Zigbee state") {
-        Restored::OnNetwork => defmt::info!("Rejoining the saved Zigbee network"),
+        Restored::OnNetwork => defmt::info!("Resuming the saved Zigbee network"),
         Restored::FactoryNew => match node.stack.restore_detail() {
             RestoreDetail::Empty | RestoreDetail::Incomplete => {
                 node.steer().expect("start Zigbee network steering");
@@ -162,7 +162,18 @@ pub async fn run(
                     node.poll(now());
                     node.on_tx_complete(result);
                 }
-                MacAction::SetPending { .. } => {}
+                MacAction::SetPending { short, extended } => {
+                    // Keep ACKs advertising pending data while rebuilding the list or if it fills.
+                    radio.set_src_match_enabled(false);
+                    radio.clear_pending();
+                    let fits = short
+                        .iter()
+                        .all(|addr| radio.set_pending_short(addr.0, true))
+                        && extended
+                            .iter()
+                            .all(|addr| radio.set_pending_ext(addr.0, true));
+                    radio.set_src_match_enabled(fits);
+                }
                 MacAction::EnergyDetect { .. } => {
                     // Steering uses active beacon scans. For a management energy
                     // scan, treat unsampled channels as busy to complete the request.

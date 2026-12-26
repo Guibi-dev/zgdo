@@ -4,6 +4,8 @@ ZGDO is open-source Rust firmware for controlling a Chamberlain Security+ 2.0 ga
 It runs on a nRF54LM20A and communicates with the opener through its wired wall-control bus.
 Control stays fully local and requires no myQ account.
 
+With continuous power, ZGDO also acts as a Zigbee router and relays traffic for other devices.
+
 ## Features
 
 - Open, close, and stop the door.
