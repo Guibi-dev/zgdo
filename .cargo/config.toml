@@ -1,0 +1,12 @@
+[alias]
+test-host = "test --lib --target host-tuple --locked"
+
+[build]
+target = "thumbv8m.main-none-eabihf"
+
+[env]
+DEFMT_LOG = "zgdo=info"
+
+[target.'cfg(all(target_arch = "arm", target_os = "none", target_abi = "eabihf"))']
+runner = ["probe-rs", "run", "--chip", "nRF54LM20A", "--preverify"]
+rustflags = ["-C", "link-arg=-Tlink.x", "-C", "link-arg=-Tdefmt.x", "-L", "."]
